@@ -1,7 +1,7 @@
 import customtkinter as ctk
 from tkinter import messagebox
-from data import tasks, next_task_id, members, add_activity
-from ui.task_creation_form import TaskCreationForm
+from database.data import get_tasks, get_members, add_activity
+from leader.task_creation_form import TaskCreationForm
 
 class TaskFrame(ctk.CTkScrollableFrame):
     def __init__(self, parent, mode, current_user, app=None):
@@ -22,9 +22,9 @@ class TaskFrame(ctk.CTkScrollableFrame):
         for widget in self.tasks_container.winfo_children():
             widget.destroy()
         if self.mode == "member":
-            filtered = [t for t in tasks if t["assigned_to"] == self.current_user]
+            filtered = [t for t in get_tasks() if t["assigned_to"] == self.current_user]
         else:
-            filtered = tasks
+            filtered = get_tasks()
         if not filtered:
             ctk.CTkLabel(self.tasks_container, text="No tasks found.").pack(pady=20)
             return
@@ -81,7 +81,7 @@ class TaskFrame(ctk.CTkScrollableFrame):
         assignee_var = ctk.StringVar()
         if self.mode == "leader":
             ctk.CTkLabel(dialog, text="Assign to:", font=ctk.CTkFont(size=14)).pack(pady=(10, 0))
-            assignee_menu = ctk.CTkOptionMenu(dialog, values=members, variable=assignee_var)
+            assignee_menu = ctk.CTkOptionMenu(dialog, values=get_members(), variable=assignee_var)
             assignee_menu.pack(pady=5)
         def create_task():
             title = title_entry.get().strip()
@@ -100,21 +100,13 @@ class TaskFrame(ctk.CTkScrollableFrame):
             assignee = assignee_var.get() if self.mode == "leader" else self.current_user
             if not assignee:
                 assignee = self.current_user
-            global next_task_id
-            new_task = {
-                "id": next_task_id,
-                "title": title,
-                "description": description,
-                "start_date": start,
-                "duration": dur,
-                "end_date": end,
-                "assigned_to": assignee,
-                "created_by": self.current_user
-            }
-            tasks.append(new_task)
-            next_task_id += 1
-            add_activity(f"New task '{title}' created by {self.current_user} for {assignee}")
-            dialog.destroy()
-            self.refresh_task_list()
-            messagebox.showinfo("Success", "Task created successfully!")
+            from database.data import add_task
+            success = add_task(title, description, start, dur, end, assignee, self.current_user)
+            if success:
+                add_activity(f"New task '{title}' created by {self.current_user} for {assignee}")
+                dialog.destroy()
+                self.refresh_task_list()
+                messagebox.showinfo("Success", "Task created successfully!")
+            else:
+                messagebox.showerror("Error", "Failed to create task. Please check database connection.")
         ctk.CTkButton(dialog, text="Create", command=create_task).pack(pady=20)
